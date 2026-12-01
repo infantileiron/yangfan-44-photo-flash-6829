@@ -1,0 +1,169 @@
+{
+  "title": "闪岸影室·外拍闪光包试闪同批异常",
+  "subtitle": "灯光领班接收通道复测与整包留仓清单。",
+  "team": "闪岸影室 6 人灯光组每天按箱领用可更换闪光功率包",
+  "workflow": "器材员把充能至同一档位的复测读数交给值班灯光师，再按包和通道分派检查。",
+  "pain_points": [
+    "单项充电时长合规时，电压下降、回电时间和光量仍可能组合异常。",
+    "出库要区分偶发单通道和同包多通道同时异常。"
+  ],
+  "upstream": "恒档试闪读数与已确认健康的标定记录",
+  "downstream": "灯光领班接收通道复测与整包留仓清单。",
+  "labels": {
+    "datasets": "闪光读数批",
+    "runs": "扩散异常实算",
+    "results": "通道分异常分",
+    "handoff": "领包留仓交接",
+    "input": "试闪防错",
+    "action": "复试通道"
+  },
+  "algorithm": "参考近邻图随机游走密度与独立分位校准",
+  "method": "只用健康建模记录估计稳健尺度、带宽和对称近邻图。每条独立校准或待发读数以高斯权重接入参考图，初始接入权和经过两步随机游走后的邻域密度共同形成异常分。待发读数互不改变图或阈值。以独立健康批分位数校准，通道异常只指示复查优先级。",
+  "seed_name": "闪岸影室_flash-dispatch_2026-11-29.csv",
+  "scenario": [
+    "导入 闪岸影室_flash-dispatch_2026-11-29.csv，核对参考、校准和待发包号。",
+    "运行扩散实算，比较正常通道与同包异常通道。",
+    "将指定通道签发给灯光师复试并查看整包条件。"
+  ],
+  "columns": [
+    {
+      "key": "sample_id",
+      "label": "记录编号",
+      "type": "text",
+      "choices": null,
+      "optional": false
+    },
+    {
+      "key": "split",
+      "label": "用途",
+      "type": "text",
+      "choices": [
+        "建图",
+        "校准",
+        "待发"
+      ],
+      "optional": false
+    },
+    {
+      "key": "pack",
+      "label": "标定或出库包号",
+      "type": "text",
+      "choices": null,
+      "optional": false
+    },
+    {
+      "key": "channel",
+      "label": "通道",
+      "type": "text",
+      "choices": null,
+      "optional": false
+    },
+    {
+      "key": "recycle",
+      "label": "回电时间秒",
+      "type": "number",
+      "min": 0.1,
+      "max": 6,
+      "optional": false
+    },
+    {
+      "key": "drop",
+      "label": "瞬时压降 V",
+      "type": "number",
+      "min": 0,
+      "max": 35,
+      "optional": false
+    },
+    {
+      "key": "output",
+      "label": "相对光量 %",
+      "type": "number",
+      "min": 15,
+      "max": 160,
+      "optional": false
+    },
+    {
+      "key": "pulse",
+      "label": "闪光脉宽 μs",
+      "type": "number",
+      "min": 30,
+      "max": 3000,
+      "optional": false
+    }
+  ],
+  "parameter": {
+    "key": "quantile",
+    "label": "健康分位阈值",
+    "default": 0.95,
+    "min": 0.8,
+    "max": 0.99,
+    "step": 0.01,
+    "description": "异常分超过独立校准分位的通道需复试。"
+  },
+  "result_columns": [
+    {
+      "key": "sample_id",
+      "label": "记录编号"
+    },
+    {
+      "key": "pack",
+      "label": "功率包"
+    },
+    {
+      "key": "channel",
+      "label": "通道"
+    },
+    {
+      "key": "score",
+      "label": "扩散异常分"
+    },
+    {
+      "key": "lead",
+      "label": "主偏离量"
+    },
+    {
+      "key": "decision",
+      "label": "发包决定"
+    }
+  ],
+  "chart": {
+    "key": "score",
+    "label": "扩散异常分"
+  },
+  "verification": {
+    "path": "/api/domain/flash-dispatch/{run_id}",
+    "assertions": [
+      {
+        "sample_id": "SA-P01",
+        "key": "decision",
+        "value": "复试"
+      },
+      {
+        "sample_id": "SA-P02",
+        "key": "decision",
+        "value": "复试"
+      },
+      {
+        "sample_id": "SA-P03",
+        "key": "decision",
+        "value": "可领用"
+      },
+      {
+        "sample_id": "SA-P04",
+        "key": "decision",
+        "value": "复试"
+      },
+      {
+        "sample_id": "SA-P05",
+        "key": "decision",
+        "value": "可领用"
+      },
+      {
+        "sample_id": "SA-P06",
+        "key": "score",
+        "min": 0,
+        "max": 4
+      }
+    ]
+  }
+}
