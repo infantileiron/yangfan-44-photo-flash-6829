@@ -19,7 +19,19 @@
 | 扩散异常实算 | `POST /api/runs` 提交异步计算，`GET /api/runs/{id}` 读取状态、结果和指标 |
 | 通道分异常分 | `GET /api/domain/flash-dispatch/{run_id}` 提供下游结构化数据，`GET /api/runs/{id}/csv` 导出明细 |
 | 领包留仓交接 | `POST /api/runs/{id}/review` 复核签发，`GET /api/runs/{id}/handoff.csv` 导出已签发项目 |
-| 审计 | `GET /api/audit` 读取导入、计算、签发、退回记录 |
+| 健康读数撤回 | `POST /api/withdrawals` 按试闪仪与试闪时段提交撤回，`GET /api/withdrawals` 列表、`GET /api/withdrawals/{id}` 明细、`POST /api/withdrawals/{id}/recompute` 恢复重算；同义入口 `/api/recalls`、`/api/withdrawal-orders`，动作式入口 `POST /api/runs/{run_id}/withdraw`、`POST /api/datasets/{dataset_id}/withdraw` |
+| 审计 | `GET /api/audit` 读取导入、计算、签发、退回、撤回记录 |
+
+## 试闪仪偏差后的读数撤回
+
+试闪仪校验出偏差后，器材员按**仪器编号 + 试闪时段**撤回健康读数（CSV 中 `instrument`、`tested_at` 两列；旧八列数据缺来源坐标时按来源不清处理）。
+
+- 撤回只命中 `建图`/`校准` 两类健康建模记录；提交时对所有原始登记批做命中快照，撤回纪元单调递增。两人同时提交不同撤回时，状态行加锁并原子递增纪元（进程内再串行化），两份撤回累计生效。
+- 系统逐张核对计算单的输入：能确认未使用已撤读数的，交接照常；健康读数缺仪器/时段来源、查不清出处的，该单交接标 **待核对**（`handoff.state=pending_check`）并停用旧判定与已签发交接 CSV。
+- 受影响计算单按当前累计纪元自动生成一张关联重算单（`runs.source_run_id` 指回原单、`runs.withdrawal_epoch` 标明排除到第几轮撤回），输入数据集用剔除**全部**已撤读数后的剩余读数物化；建图与校准仍强制按功率包隔离（同一包不得跨用途）。
+- 剩余样本不足（少于 24 条建图、20 条校准或无待发通道）时，重算单落 `retest_pending`，交接标 **待复测**，诊断信息随 `GET /api/runs/{id}` 返回。
+- 重算复用既有 SQL 队列、租约与重试：中断遗留的 `running` 单超过租约后可被重新认领恢复；`POST /api/withdrawals/{id}/recompute`（或 `POST /api/withdrawals/process`）可同步 drain 队列。
+- 交接接口 `GET /api/domain/flash-dispatch/{run_id}` 从撤回起不再返回旧判定：重算中返回 `recomputing`，样本不足返回 `retest_pending`，来源不清返回 `pending_check`；只有 `withdrawal_epoch` 等于当前纪元且成功的新结果（`handoff.state=recomputed`，`result_run_id` 指向新单）才被交接采信。无撤回时响应结构与旧版完全一致。撤回动作写审计 `withdrawal_submitted`，重算排队/成功/待复测分别记 `run_queued`/`run_succeeded`/`run_retest_pending`。
 
 ## 模型与输入
 
@@ -37,6 +49,8 @@
 | `drop` | 瞬时压降 V | 0–35 |
 | `output` | 相对光量 % | 15–160 |
 | `pulse` | 闪光脉宽 μs | 30–3000 |
+| `instrument` | 试闪仪编号（撤回坐标，可空） | text |
+| `tested_at` | 试闪时间（撤回时段坐标，可空；兼容 `试闪时段`/`flash_at` 等表头别名） | text |
 
 运行参数 `quantile` 默认 0.95，范围 0.8–0.99。异常分超过独立校准分位的通道需复试。
 

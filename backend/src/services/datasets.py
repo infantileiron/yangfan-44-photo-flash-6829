@@ -22,12 +22,12 @@ def list_datasets():
         return [dataset_view(row) for row in db.scalars(select(Dataset).order_by(Dataset.created_at.desc(), Dataset.id.desc()))]
 
 
-def save_in(db, name, rows, author, audit=True):
+def save_in(db, name, rows, author, audit=True, origin="import"):
     checksum = digest(rows)
     existing = db.scalar(select(Dataset).where(Dataset.checksum == checksum))
     if existing is not None:
         return existing, False
-    item = Dataset(name=name, checksum=checksum, rows=rows, author=author)
+    item = Dataset(name=name, checksum=checksum, rows=rows, author=author, origin=origin)
     try:
         with db.begin_nested():
             db.add(item)

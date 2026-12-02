@@ -7,6 +7,7 @@ from sqlalchemy import and_, or_, select, update
 
 from src.business.algorithm import analyze
 from src.business.profile import PROFILE
+from src.business.recordings import InsufficientSamples
 from src.config.settings import ARTIFACTS, Session
 from src.constants.workflow import Stage
 from src.models.base import new_id, utcnow
@@ -66,6 +67,7 @@ def execute(job):
     artifact = None
     result = None
     error = None
+    insufficient = False
     try:
         result = verify_result(analyze(rows, parameter))
         artifact = f"{run_id}-{lease}.csv"
@@ -73,6 +75,10 @@ def execute(job):
         temporary = path.with_suffix(".tmp")
         temporary.write_text("\ufeff" + render_csv(result["rows"], result_keys(), protect=True), encoding="utf-8")
         temporary.replace(path)
+    except InsufficientSamples as exc:
+        # 撤回重算后剩余样本不足：对撤回重算单标待复测，而不是普通 failed。
+        error = str(exc)
+        insufficient = True
     except ValueError as exc:
         error = str(exc)
     except Exception:
@@ -80,7 +86,12 @@ def execute(job):
         error = "计算或导出失败。请检查输入并重新提交。"
     if error:
         result = None
-    stage = Stage.FAILED.value if error else Stage.SUCCEEDED.value
+    stage = Stage.SUCCEEDED.value if not error else Stage.FAILED.value
+    if insufficient:
+        with Session() as db:
+            marker = db.get(Run, run_id)
+            if marker is not None and marker.withdrawal_epoch is not None:
+                stage = Stage.RETEST_PENDING.value
     with Session.begin() as db:
         change = db.execute(update(Run).where(Run.id == run_id, Run.lease == lease, Run.status == Stage.RUNNING.value).values(
             status=stage, result=result, artifact=artifact if not error else None, error=error, finished_at=utcnow(),

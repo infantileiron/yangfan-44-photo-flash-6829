@@ -89,6 +89,20 @@
       "min": 30,
       "max": 3000,
       "optional": false
+    },
+    {
+      "key": "instrument",
+      "label": "试闪仪编号",
+      "type": "text",
+      "choices": null,
+      "optional": true
+    },
+    {
+      "key": "tested_at",
+      "label": "试闪时间",
+      "type": "text",
+      "choices": null,
+      "optional": true
     }
   ],
   "parameter": {

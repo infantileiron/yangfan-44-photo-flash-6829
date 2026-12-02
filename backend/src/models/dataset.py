@@ -29,4 +29,7 @@ class Dataset(Base):
     name: Mapped[str] = mapped_column(String(120))
     rows: Mapped[list] = mapped_column(DatasetRows())
     author: Mapped[str] = mapped_column(String(160))
+    # import：经 CSV 接口登记的原始读数批；withdrawal_recompute：撤回后
+    # 用剩余读数物化的重算输入（内部产物，不参与撤回命中快照的全库扫描）。
+    origin: Mapped[str] = mapped_column(String(30), default="import", server_default="import")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)

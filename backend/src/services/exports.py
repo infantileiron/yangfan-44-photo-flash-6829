@@ -24,11 +24,16 @@ def download(run_id):
 
 
 def signed_download(run_id):
+    # 懒导入以避免与 withdrawals -> executor -> exports 的导入环。
+    from src.services import withdrawals
+
     with Session() as db:
         run = runs.require(db, run_id)
         review = reviews.lookup(db, run_id)
         if review is None or review.decision != Decision.APPROVE.value:
             raise HTTPException(409, "复核员签发后才能下载交接单。")
+        # 撤回生效后，使用已撤读数或来源待核的旧签发单一律停用。
+        withdrawals.assert_signed_export_allowed(db, run)
         selected = set(review.samples)
         rows = [
             {**row, "reviewer": review.reviewer, "review_note": review.note}

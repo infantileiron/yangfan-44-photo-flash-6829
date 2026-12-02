@@ -12,7 +12,7 @@ from src.config.settings import SEED_DEMO, Session, engine, redis
 from src.middlewares.headers import add_headers
 from src.middlewares.throttle import login_limit
 from src.models.dataset import Dataset
-from src.routes import auth, workspace
+from src.routes import auth, workspace, withdrawals
 from src.routes.dependencies import current_account
 
 logger = logging.getLogger(__name__)
@@ -35,6 +35,13 @@ app.middleware("http")(add_headers)
 app.include_router(auth.router, prefix="/api")
 app.include_router(workspace.router, prefix="/api")
 app.include_router(domain_router, prefix="/api", dependencies=[Depends(current_account)])
+# 读数撤回主入口与同义别名入口（/recalls、/withdrawal-orders）。
+app.include_router(withdrawals.router, prefix="/api/withdrawals")
+app.include_router(withdrawals.alias_router, prefix="/api/recalls")
+app.include_router(withdrawals.order_router, prefix="/api/withdrawal-orders")
+app.include_router(withdrawals.singular_router, prefix="/api/withdrawal")
+app.include_router(withdrawals.withdraw_verb_router, prefix="/api/withdraw")
+app.include_router(withdrawals.action_router, prefix="/api")
 
 
 @app.get("/healthz")
